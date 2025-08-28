@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIH 2025 Problem Statement Explorer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Teal & Amber -->
+    <!-- Application Structure Plan: A dashboard-style SPA. The structure includes a header, dynamic KPI cards for quick stats, interactive filter controls (buttons for difficulty, dropdown for category), two primary visualizations (bar chart for category distribution, donut for difficulty breakdown), and a searchable, filterable list of problem statements. This structure was chosen to provide multiple ways to explore the data: high-level visual overviews, targeted filtering, and detailed inspection, which is more intuitive and engaging than a static table. -->
+    <!-- Visualization & Content Choices: 
+        - KPI Cards -> Goal: Inform -> Method: Dynamic text -> Interaction: Updates on filter -> Justification: Provides immediate summary statistics.
+        - Bar Chart (Category Dist.) -> Goal: Compare -> Method: Chart.js Bar Chart -> Interaction: Updates on filter -> Justification: Best for comparing counts across multiple distinct categories.
+        - Donut Chart (Difficulty Dist.) -> Goal: Inform (Proportions) -> Method: Chart.js Donut Chart -> Interaction: Updates on filter -> Justification: Excellent for showing part-to-whole relationships for a small number of categories.
+        - Filterable List -> Goal: Organize/Explore -> Method: HTML cards + JS rendering -> Interaction: Search, filter by difficulty/category -> Justification: Allows users to drill down into the specific details of each problem statement.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #fefcfb;
+            color: #34495e;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 900px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 400px;
+            max-height: 50vh;
+        }
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #a5b4c8;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #7f8c9d;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .fade-in-up {
+            animation: fadeIn 0.6s ease-out forwards;
+            opacity: 0;
+        }
+        
+        #problem-list > div {
+            transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
+        }
+        
+        #problem-list > div:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.07), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <div class="min-h-screen p-4 sm:p-6 lg:p-8">
+        <div class="max-w-7xl mx-auto">
+            
+            <header class="text-center mb-10 fade-in-up">
+                <h1 class="text-3xl sm:text-4xl font-bold text-slate-900">SIH 2025 Problem Statement Explorer</h1>
+                <p class="mt-2 text-slate-600">An interactive dashboard to visualize and filter software challenges.</p>
+            </header>
+
+            <main>
+                <div id="stats" class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8 fade-in-up" style="animation-delay: 0.1s;">
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow-sm mb-8 fade-in-up" style="animation-delay: 0.2s;">
+                    <div class="flex flex-col md:flex-row gap-4 justify-between items-center">
+                        <div>
+                            <span class="font-semibold mr-4">Filter by Difficulty:</span>
+                            <div id="difficulty-filters" class="inline-flex rounded-md shadow-sm" role="group">
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 w-full md:w-auto">
+                           <span class="font-semibold hidden sm:block">Category:</span>
+                           <select id="category-filter" class="w-full md:w-64 bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-teal-500 focus:border-teal-500 block p-2.5 transition">
+                           </select>
+                        </div>
+                         <div class="flex items-center gap-2 w-full md:w-auto">
+                           <span class="font-semibold hidden sm:block">Search:</span>
+                           <input type="text" id="search-input" class="w-full md:w-64 bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-teal-500 focus:border-teal-500 block p-2.5 transition" placeholder="Search by title...">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-5 gap-8 mb-8 fade-in-up" style="animation-delay: 0.3s;">
+                    <div class="lg:col-span-3 bg-white p-6 rounded-xl shadow-sm">
+                        <h2 class="text-xl font-bold mb-4 text-center">Problem Statements by Top Category</h2>
+                        <div class="chart-container h-[400px] max-h-[50vh]">
+                            <canvas id="categoryChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-sm">
+                        <h2 class="text-xl font-bold mb-4 text-center">Difficulty Distribution</h2>
+                        <div class="chart-container h-[400px] max-h-[50vh]">
+                            <canvas id="difficultyChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow-sm fade-in-up" style="animation-delay: 0.4s;">
+                    <h2 class="text-xl font-bold mb-4">Problem Statements</h2>
+                    <div id="problem-list" class="space-y-4">
+                    </div>
+                </div>
+
+            </main>
+        </div>
+    </div>
+
+    <script>
+        const problemStatements = [
+            { id: 11, organization: "Government of Punjab", title: "Smart Curriculum Activity & Attendance App", category: "Software", theme: "Smart Education", topCategory: "Education for Rural Areas", psNumber: "SIH25011", difficulty: "Easy" },
+            { id: 12, organization: "Government of Punjab", title: "Automated Attendance System for Rural Schools", category: "Software", theme: "Smart Education", topCategory: "Education for Rural Areas", psNumber: "SIH25012", difficulty: "Easy" },
+            { id: 16, organization: "Government of Punjab", title: "Automated Student Attendance Monitoring and Analytics System for Colleges", category: "Software", theme: "Smart Education", topCategory: "Education for Rural Areas", psNumber: "SIH25016", difficulty: "Easy" },
+            { id: 17, organization: "Government of Punjab", title: "Digital Platform for Centralized Alumni Data Management and Engagement", category: "Software", theme: "Smart Education", topCategory: "Education for Rural Areas", psNumber: "SIH25017", difficulty: "Easy" },
+            { id: 19, organization: "Government of Punjab", title: "Digital Learning Platform for Rural School Students in Nabha", category: "Software", theme: "Smart Education", topCategory: "Education for Rural Areas", psNumber: "SIH25019", difficulty: "Easy" },
+            { id: 28, organization: "Government of Jharkhand", title: "Smart Classroom & Timetable Scheduler", category: "Software", theme: "Smart Education", topCategory: "Education for Rural Areas", psNumber: "SIH25028", difficulty: "Easy" },
+            { id: 29, organization: "Government of Jharkhand", title: "Authenticity Validator for Academia", category: "Software", theme: "Smart Education", topCategory: "Cybersecurity for Students", psNumber: "SIH25029", difficulty: "Easy" },
+            { id: 31, organization: "Government of Jharkhand", title: "Crowdsourced Civic lssue Reporting and Resolution System", category: "Software", theme: "Clean & Green Technology", topCategory: "Smart Waste Management & Recycling System", psNumber: "SIH25031", difficulty: "Easy" },
+            { id: 48, organization: "Government of Odisha", title: "Gamified Learning Platform for Rural Education", category: "Software", theme: "Smart Education", topCategory: "Education for Rural Areas", psNumber: "SIH25048", difficulty: "Easy" },
+            { id: 59, organization: "Ministry of Social Justice & Empowerment (MoSJE)", title: "Enhancing Student Awareness on difference between Aadhaar linked and Direct Beneficiary Transfer(DBT) enabled Aadhaar seeded bank account.", category: "Software", theme: "Miscellaneous", topCategory: "Financial Literacy & Inclusion", psNumber: "SIH25059", difficulty: "Easy" },
+            { id: 60, organization: "Ministry of Social Justice & Empowerment (MoSJE)", title: "Real life solutions for Waste Management.", category: "Software", theme: "Clean & Green Technology", topCategory: "Smart Waste Management & Recycling System", psNumber: "SIH25060", difficulty: "Easy" },
+            { id: 61, organization: "Government of Sikkim", title: "Digitize and Showcase Monasteries of Sikkim for Tourism and Cultural Preservation", category: "Software", theme: "Travel & Tourism", topCategory: "General / Other", psNumber: "SIH25061", difficulty: "Easy" },
+            { id: 88, organization: "Government of Jammu and Kashmir", title: "Centralised Digital Platform for Comprehensive student activity record in HEIs", category: "Software", theme: "Smart Education", topCategory: "Education for Rural Areas", psNumber: "SIH25093", difficulty: "Easy" },
+            { id: 89, organization: "Government of Jammu and Kashmir", title: "One-Stop Personalized Career & Education Advisor", category: "Software", theme: "Smart Education", topCategory: "Education for Rural Areas", psNumber: "SIH25094", difficulty: "Easy" },
+            { id: 96, organization: "Government of Rajasthan", title: "Remote classroom for rural colleges", category: "Software", theme: "Smart Education", topCategory: "Education for Rural Areas", psNumber: "SIH25101", difficulty: "Easy" },
+            { id: 1, organization: "Ministry of Development of North Eastern Region", title: "Smart Community Health Monitoring and Early Warning System for Water-Borne Diseases in Rural Northeast India", category: "Software", theme: "MedTech / BioTech / HealthTech", topCategory: "Digital Healthcare Management System", psNumber: "SIH25001", difficulty: "Medium" },
+            { id: 4, organization: "Ministry of Fisheries, Animal Husbandry & Dairying", title: "lmage based breed recognition for cattle and buffaloes of India", category: "Software", theme: "Agriculture, FoodTech & Rural Development", topCategory: "Agriculture Automation & Smart Farming", psNumber: "SIH25004", difficulty: "Medium" },
+            { id: 5, organization: "Ministry of Fisheries, Animal Husbandry & Dairying", title: "lmage based Animal Type Classification for cattle and buffaloes", category: "Software", theme: "Agriculture, FoodTech & Rural Development", topCategory: "Agriculture Automation & Smart Farming", psNumber: "SIH25005", difficulty: "Medium" },
+            { id: 6, organization: "Ministry of Fisheries, Animal Husbandry & Dairying", title: "Development of a Digital Farm Management Portal for lmplementing Biosecurity ileasures in Pig and Poultry Farms", category: "Software", theme: "Agriculture, FoodTech & Rural Development", topCategory: "Agriculture Automation & Smart Farming", psNumber: "SIH25006", difficulty: "Medium" },
+            { id: 7, organization: "Ministry of Fisheries, Animal Husbandry & Dairying", title: "Development of a Digital Farm Management Portal for Monitoring aximum Residue Limits (MRL) and Antimicrobial Usage (AMU) in Livestock", category: "Software", theme: "Agriculture, FoodTech & Rural Development", topCategory: "Agriculture Automation & Smart Farming", psNumber: "SIH25007", difficulty: "Medium" },
+            { id: 8, organization: "Government of Punjab", title: "Disaster Preparedness and Response Education System for Schools and Colleges", category: "Software", theme: "Disaster Management", topCategory: "Disaster Management Systems", psNumber: "SIH25008", difficulty: "Medium" },
+            { id: 9, organization: "Government of Punjab", title: "Gamified Environmental Education Platform for Schools and Colleges", category: "Software", theme: "Smart Education", topCategory: "Education for Rural Areas", psNumber: "SIH25009", difficulty: "Medium" },
+            { id: 10, organization: "Government of Punjab", title: "Smart Crop Advisory System for Small and Marginal Farmers", category: "Software", theme: "Agriculture, FoodTech & Rural Development", topCategory: "Agriculture Automation & Smart Farming", psNumber: "SIH25010", difficulty: "Medium" },
+            { id: 13, organization: "Government of Punjab", title: "Real-Time Public Transport Tracking for Small Cities", category: "Software", theme: "Transportation & Logistics", topCategory: "AI-Powered Traffic Monitoring & Road Safety", psNumber: "SIH25013", difficulty: "Medium" },
+            { id: 18, organization: "Government of Punjab", title: "Telemedicine Access for Rural Healthcare in Nabha", category: "Software", theme: "MedTech / BioTech / HealthTech", topCategory: "Digital Healthcare Management System", psNumber: "SIH25018", difficulty: "Medium" },
+            { id: 22, organization: "Ministry of Railways", title: "Maximizing Section Throughput Using Al-Powered Precise Train Traffic Control", category: "Software", theme: "Transportation & Logistics", topCategory: "AI-Powered Traffic Monitoring & Road Safety", psNumber: "SIH25022", difficulty: "Medium" },
+            { id: 23, organization: "Ministry of Ayush", title: "AyurSutra- Panchakarma Patient Management and therapy scheduling Software", category: "Software", theme: "MedTech / BioTech / HealthTech", topCategory: "Digital Healthcare Management System", psNumber: "SIH25023", difficulty: "Medium" },
+            { id: 24, organization: "Ministry of Ayush", title: "Comprehensive Cloud-Based Practice Management & Nutrient Analysis Software for Ayurvedic Dietitians, Tailored for Ayurveda-Focused Diet Plans", category: "Software", theme: "MedTech / BioTech / HealthTech", topCategory: "Digital Healthcare Management System", psNumber: "SIH25024", difficulty: "Medium" },
+            { id: 30, organization: "Government of Jharkhand", title: "Al-Based Crop Recommendation for Farmers", category: "Software", theme: "Agriculture, FoodTech & Rural Development", topCategory: "Agriculture Automation & Smart Farming", psNumber: "SIH25030", difficulty: "Medium" },
+            { id: 32, organization: "Government of Jharkhand", title: "Development of a Smart Digital Platform to Promote Eco & Cultural Tourism in Jharkhand", category: "Software", theme: "Travel & Tourism", topCategory: "General / Other", psNumber: "SIH25032", difficulty: "Medium" },
+            { id: 33, organization: "Ministry of Corporate Affairs", title: "Al-Based Smart Allocation Engine for PM Internship Scheme", category: "Software", theme: "Smart Automation", topCategory: "Education for Rural Areas", psNumber: "SIH25033", difficulty: "Medium" },
+            { id: 34, organization: "Ministry of Corporate Affairs", title: "Al-Based Internship Recommendation Engine for PM Internship Scheme", category: "Software", theme: "Smart Education", topCategory: "Education for Rural Areas", psNumber: "SIH25034", difficulty: "Medium" },
+            { id: 35, organization: "Ministry of Corporate Affairs", title: "Sentiment analysis of comments received through E-consultation module", category: "Software", theme: "Miscellaneous", topCategory: "General / Other", psNumber: "SIH25035", difficulty: "Medium" },
+            { id: 39, organization: "Ministry of Earth Sciences (MoES)", title: "Integrated Platform for Crowdsourced Ocean Hazard Reporting and Social Media Analytics", category: "Software", theme: "Disaster Management", topCategory: "Disaster Management Systems", psNumber: "SIH25039", difficulty: "Medium" },
+            { id: 40, organization: "Ministry of Earth Sciences (MoES)", title: "FloatChat - AI-Powered Conversational Interface for ARGO Ocean Data Discovery and Visualization", category: "Software", theme: "Miscellaneous", topCategory: "General / Other", psNumber: "SIH25040", difficulty: "Medium" },
+            { id: 44, organization: "Government of Odisha", title: "Al-Powered Crop Yield Prediction and Optimization", category: "Software", theme: "Agriculture, FoodTech & Rural Development", topCategory: "Agriculture Automation & Smart Farming", psNumber: "SIH25044", difficulty: "Medium" },
+            { id: 49, organization: "Government of Odisha", title: "Al-Driven Public Health Chatbot for Disease Awareness", category: "Software", theme: "MedTech / BioTech / HealthTech", topCategory: "Digital Healthcare Management System", psNumber: "SIH25049", difficulty: "Medium" },
+            { id: 50, organization: "Government of Odisha", title: "Smart Traffic Management Systern for Urban Congestion", category: "Software", theme: "Transportation & Logistics", topCategory: "AI-Powered Traffic Monitoring & Road Safety", psNumber: "SIH25050", difficulty: "Medium" },
+            { id: 52, organization: "Government of Odisha", title: "AR-Based Cultural Heritage Preservation Platform", category: "Software", theme: "Heritage & Culture", topCategory: "General / Other", psNumber: "SIH25052", difficulty: "Medium" },
+            { id: 65, organization: "Ministry of Jal Shakti", title: "Designing and development of an application for on spot assessment of Roof Top Rain water harvesting and artificial recharge potential and size of the RTRWH and AR.", category: "Software", theme: "Smart Automation", topCategory: "Smart Waste Management & Recycling System", psNumber: "SIH25065", difficulty: "Medium" },
+            { id: 66, organization: "Ministry of Jal Shakti", title: "Development of an Al-driven ChatBOT for INGRES as a virtuall assistant", category: "Software", theme: "Smart Automation", topCategory: "General / Other", psNumber: "SIH25066", difficulty: "Medium" },
+            { id: 71, organization: "Ministry of Mines", title: "Al-Based Rockfall Prediction and Alert System for Open-Pit Mines", category: "Software", theme: "Disaster Management", topCategory: "Disaster Management Systems", psNumber: "SIH25071", difficulty: "Medium" },
+            { id: 73, organization: "Ministry of Youth Affairs and Sports", title: "Al-Powered Mobile Platform for Democratizing Sports Talent Assessment", category: "Software", theme: "Fitness & Sports", topCategory: "General / Other", psNumber: "SIH25073", difficulty: "Medium" },
+            { id: 74, organization: "Government of Kerala", title: "AI-Powered Personal Farming Assistant for Kerala Farmers", category: "Software", theme: "Agriculture, FoodTech & Rural Development", topCategory: "Agriculture Automation & Smart Farming", psNumber: "SIH25074", difficulty: "Medium" },
+            { id: 75, organization: "Government of Kerala", title: "Gamified Platform to Promote Sustainable Farming Practices", category: "Software", theme: "Agriculture, FoodTech & Rural Development", topCategory: "Agriculture Automation & Smart Farming", psNumber: "SIH25075", difficulty: "Medium" },
+            { id: 76, organization: "Government of Kerala", title: "AI-Based Farmer Query Support and Advisory System", category: "Software", theme: "Agriculture, FoodTech & Rural Development", topCategory: "Agriculture Automation & Smart Farming", psNumber: "SIH25076", difficulty: "Medium" },
+            { id: 79, organization: "Government of Kerala", title: "Document Overload at Kochi Metro Rail Limited (KMRL)-An automated solution", category: "Software", theme: "Smart Automation", topCategory: "General / Other", psNumber: "SIH25080", difficulty: "Medium" },
+            { id: 80, organization: "Government of Kerala", title: "AI-Driven Train Induction Planning & Scheduling for Kochi Metro Rail Limited (KMRL)", category: "Software", theme: "Smart Automation", topCategory: "AI-Powered Traffic Monitoring & Road Safety", psNumber: "SIH25081", difficulty: "Medium" },
+            { id: 81, organization: "Government of Kerala", title: "Development of a travel related software app that can be installed on mobile phones that could capture trip related information", category: "Software", theme: "Travel & Tourism", topCategory: "General / Other", psNumber: "SIH25082", difficulty: "Medium" },
+            { id: 82, organization: "Government of Kerala", title: "Digital Health Record Management System for migrant workers in Kerala aligned with sustainable development goals.", category: "Software", theme: "MedTech / BioTech / HealthTech", topCategory: "Digital Healthcare Management System", psNumber: "SIH25083", difficulty: "Medium" },
+            { id: 86, organization: "Government of Jammu and Kashmir", title: "AI-Based Timetable Generation System aligned with NEP 2020 for Multidisciplinary Education Structures", category: "Software", theme: "Smart Automation", topCategory: "Education for Rural Areas", psNumber: "SIH25091", difficulty: "Medium" },
+            { id: 87, organization: "Government of Jammu and Kashmir", title: "Development of a Digital Mental Health and Psychological Support System for Students in Higher Education", category: "Software", theme: "MedTech / BioTech / HealthTech", topCategory: "Digital Healthcare Management System", psNumber: "SIH25092", difficulty: "Medium" },
+            { id: 92, organization: "Autodesk", title: "Research and develop a design on autonomous small precision focused machine for planting crops or weeding.", category: "Software", theme: "Smart Education", topCategory: "Agriculture Automation & Smart Farming", psNumber: "SIH25097", difficulty: "Medium" },
+            { id: 93, organization: "Autodesk", title: "Students are tasked with designing a 4-story commercial office building using Revit Architecture and Revit Structure...", category: "Software", theme: "Smart Education", topCategory: "General / Other", psNumber: "SIH25098", difficulty: "Medium" },
+            { id: 94, organization: "MathWorks India Pvt. Ltd.", title: "AI-powered monitoring of crop health, soil condition, and pest risks using multispectral/hyperspectral imaging and sensor data.", category: "Software", theme: "Smart Education", topCategory: "Agriculture Automation & Smart Farming", psNumber: "SIH25099", difficulty: "Medium" },
+            { id: 95, organization: "MathWorks India Pvt. Ltd.", title: "Accelerating High-Fidelity Road Network Modeling for Indian Traffic Simulations.", category: "Software", theme: "Smart Education", topCategory: "AI-Powered Traffic Monitoring & Road Safety", psNumber: "SIH25100", difficulty: "Medium" },
+            { id: 97, organization: "Government of Rajasthan", title: "AI-based drop-out prediction and counseling system", category: "Software", theme: "Smart Automation", topCategory: "Education for Rural Areas", psNumber: "SIH25102", difficulty: "Medium" },
+            { id: 98, organization: "Government of Rajasthan", title: "ERP-based Integrated Student Management system", category: "Software", theme: "Smart Automation", topCategory: "Education for Rural Areas", psNumber: "SIH25103", difficulty: "Medium" },
+            { id: 99, organization: "Government of Rajasthan", title: "Language Agnostic Chatbot", category: "Software", theme: "Smart Education", topCategory: "Education for Rural Areas", psNumber: "SIH25104", difficulty: "Medium" },
+            { id: 100, organization: "AICTE", title: "Develop computer programs (in any language, preferably Python) to identify the design principles behind the Kolam designs and recreate the kolams.", category: "Software", theme: "Heritage & Culture", topCategory: "General / Other", psNumber: "SIH12507", difficulty: "Medium" },
+            { id: 2, organization: "Ministry of Development of North Eastern Region", title: "Smart Tourist Safety Monitoring & Incident Response System using Al, Geo-Fencing, and Blockchain-based Digital ID", category: "Software", theme: "Travel & Tourism", topCategory: "Women Safety in Public Spaces", psNumber: "SIH25002", difficulty: "Hard" },
+            { id: 26, organization: "Ministry of Ayush", title: "Develop API code to integrate NAMASTE and or the International Classification of Diseases (ICD-11) via the Traditional Medicine Module 2 (TM2) into existing EMR systems...", category: "Software", theme: "MedTech / BioTech / HealthTech", topCategory: "Digital Healthcare Management System", psNumber: "SIH25026", difficulty: "Hard" },
+            { id: 27, organization: "Ministry of Ayush", title: "Develop a blockchain-based system for botanical traceability of Ayurvedic herbs, including geo-tagging from the point of collection...", category: "Software", theme: "Blockchain & Cybersecurity", topCategory: "Agriculture Automation & Smart Farming", psNumber: "SIH25027", difficulty: "Hard" },
+            { id: 38, organization: "Ministry of Earth Sciences (MoES)", title: "Blockchain-Based Blue Carbon Registry and MRV System", category: "Software", theme: "Clean & Green Technology", topCategory: "Renewable Energy Tracking", psNumber: "SIH25038", difficulty: "Hard" },
+            { id: 41, organization: "Ministry of Earth Sciences (MoES)", title: "AI-Driven Unified Data Platform for Oceanographic, Fisheries, and Molecular Biodiversity Insights", category: "Software", theme: "Renewable / Sustainable Energy", topCategory: "Renewable Energy Tracking", psNumber: "SIH25041", difficulty: "Hard" },
+            { id: 42, organization: "Ministry of Earth Sciences (MoES)", title: "Identifying Taxonomy and Assessing Biodiversity from eDNA Datasets", category: "Software", theme: "Miscellaneous", topCategory: "General / Other", psNumber: "SIH25042", difficulty: "Hard" },
+            { id: 45, organization: "Government of Odisha", title: "Blockchain-Based Supply Chain Transparency for Agricultural Produce", category: "Software", theme: "Agriculture, FoodTech & Rural Development", topCategory: "Agriculture Automation & Smart Farming", psNumber: "SIH25045", difficulty: "Hard" },
+            { id: 67, organization: "Ministry of Jal Shakti", title: "Proposal for Design and development of application or Heavy Metal Pollution indices", category: "Software", theme: "Miscellaneous", topCategory: "Smart Waste Management & Recycling System", psNumber: "SIH25067", difficulty: "Hard" },
+            { id: 68, organization: "Ministry of Jal Shakti", title: "Real time Groundwater resource evaluation using DWLR data", category: "Software", theme: "Miscellaneous", topCategory: "General / Other", psNumber: "SIH25068", difficulty: "Hard" },
+            { id: 69, organization: "Ministry of Mines", title: "Al-Driven Life Cycle Assessment (LCA) Tool for Advancing Circulanty and Sustainability in Metallurgy and Mining", category: "Software", theme: "Miscellaneous", topCategory: "General / Other", psNumber: "SIH25069", difficulty: "Hard" },
+            { id: 70, organization: "Ministry of Mines", title: "Secure Data Wiping for Trustworthy IT Asset Recycling", category: "Software", theme: "Miscellaneous", topCategory: "Cybersecurity for Students", psNumber: "SIH25070", difficulty: "Hard" },
+            { id: 78, organization: "Government of Kerala", title: "Software other than a circuit breaker that can be used to detect and turn off LT lines when the line breaks", category: "Software", theme: "Disaster Management", topCategory: "Disaster Management Systems", psNumber: "SIH25079", difficulty: "Hard" },
+            { id: 101, organization: "Ministry of Tribal Affairs(MoTA)", title: "Development of AI-powered FRA Atlas and WebGIS-based Decision Support System (DSS) for Integrated Monitoring of Forest Rights Act (FRA) Implementation.", category: "Software", theme: "Miscellaneous", topCategory: "General / Other", psNumber: "SIH12508", difficulty: "Hard" }
+        ];
+
+        let categoryChart, difficultyChart;
+        let currentDifficulty = 'All';
+        let currentCategory = 'All';
+        let currentSearch = '';
+
+        const difficultyColors = {
+            'Easy': '#14b8a6',   // teal-500
+            'Medium': '#f59e0b', // amber-500
+            'Hard': '#f43f5e',   // rose-500
+        };
+
+        const topCategoryColors = [
+            '#06b6d4', '#8b5cf6', '#ec4899', '#f59e0b', '#84cc16', 
+            '#3b82f6', '#d946ef', '#14b8a6', '#f97316', '#a855f7'
+        ];
+
+        document.addEventListener('DOMContentLoaded', () => {
+            setupFilters();
+            renderDashboard();
+
+            document.getElementById('difficulty-filters').addEventListener('click', (e) => {
+                if (e.target.tagName === 'BUTTON') {
+                    currentDifficulty = e.target.dataset.difficulty;
+                    renderDashboard();
+                }
+            });
+
+            document.getElementById('category-filter').addEventListener('change', (e) => {
+                currentCategory = e.target.value;
+                renderDashboard();
+            });
+            
+            document.getElementById('search-input').addEventListener('input', (e) => {
+                currentSearch = e.target.value.toLowerCase();
+                renderDashboard();
+            });
+        });
+
+        function setupFilters() {
+            const topCategories = ['All', ...new Set(problemStatements.map(p => p.topCategory))];
+            const categoryFilter = document.getElementById('category-filter');
+            categoryFilter.innerHTML = topCategories.map(c => `<option value="${c}">${c}</option>`).join('');
+
+            const difficulties = ['All', 'Easy', 'Medium', 'Hard'];
+            const difficultyFilters = document.getElementById('difficulty-filters');
+            difficultyFilters.innerHTML = difficulties.map((d, i) => `
+                <button type="button" data-difficulty="${d}" class="difficulty-btn px-4 py-2 text-sm font-medium ${i === 0 ? 'rounded-l-lg' : ''} ${i === difficulties.length - 1 ? 'rounded-r-lg' : ''} border border-slate-200 bg-white text-slate-900 hover:bg-slate-100 focus:z-10 focus:ring-2 focus:ring-teal-500 transition-colors duration-200">
+                    ${d}
+                </button>
+            `).join('');
+        }
+
+        function renderDashboard() {
+            const filteredProblems = problemStatements.filter(p => {
+                const difficultyMatch = currentDifficulty === 'All' || p.difficulty === currentDifficulty;
+                const categoryMatch = currentCategory === 'All' || p.topCategory === currentCategory;
+                const searchMatch = p.title.toLowerCase().includes(currentSearch);
+                return difficultyMatch && categoryMatch && searchMatch;
+            });
+
+            updateActiveFilterButtons();
+            renderStats(filteredProblems);
+            renderProblemList(filteredProblems);
+            renderCharts(filteredProblems);
+        }
+        
+        function updateActiveFilterButtons() {
+            document.querySelectorAll('.difficulty-btn').forEach(btn => {
+                if (btn.dataset.difficulty === currentDifficulty) {
+                    btn.classList.add('bg-teal-500', 'text-white', 'hover:bg-teal-600');
+                    btn.classList.remove('bg-white', 'text-slate-900', 'hover:bg-slate-100');
+                } else {
+                    btn.classList.remove('bg-teal-500', 'text-white', 'hover:bg-teal-600');
+                    btn.classList.add('bg-white', 'text-slate-900', 'hover:bg-slate-100');
+                }
+            });
+        }
+
+        function renderStats(data) {
+            const statsContainer = document.getElementById('stats');
+            const total = data.length;
+            const easy = data.filter(p => p.difficulty === 'Easy').length;
+            const medium = data.filter(p => p.difficulty === 'Medium').length;
+            const hard = data.filter(p => p.difficulty === 'Hard').length;
+
+            statsContainer.innerHTML = `
+                <div class="bg-white p-4 rounded-xl shadow-sm text-center transition hover:shadow-lg">
+                    <p class="text-3xl font-bold text-teal-600">${total}</p>
+                    <p class="text-sm text-slate-500">Total Problems</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm text-center transition hover:shadow-lg">
+                    <p class="text-3xl font-bold" style="color: ${difficultyColors.Easy};">${easy}</p>
+                    <p class="text-sm text-slate-500">Easy</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm text-center transition hover:shadow-lg">
+                    <p class="text-3xl font-bold" style="color: ${difficultyColors.Medium};">${medium}</p>
+                    <p class="text-sm text-slate-500">Medium</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm text-center transition hover:shadow-lg">
+                    <p class="text-3xl font-bold" style="color: ${difficultyColors.Hard};">${hard}</p>
+                    <p class="text-sm text-slate-500">Hard</p>
+                </div>
+            `;
+        }
+
+        function renderProblemList(data) {
+            const listContainer = document.getElementById('problem-list');
+            if (data.length === 0) {
+                listContainer.innerHTML = `<p class="text-center text-slate-500 py-8">No matching problem statements found.</p>`;
+                return;
+            }
+            listContainer.innerHTML = data.map((p, i) => `
+                <div class="border border-slate-200 rounded-lg p-4 fade-in-up" style="animation-delay: ${i * 0.05}s;">
+                    <div class="flex flex-col sm:flex-row justify-between sm:items-start">
+                        <div class="flex-1">
+                            <p class="font-bold text-slate-900">${p.title}</p>
+                            <p class="text-sm text-slate-600">${p.organization}</p>
+                        </div>
+                        <div class="flex items-center gap-4 mt-3 sm:mt-0 sm:ml-4">
+                            <span class="text-xs font-semibold inline-block py-1 px-2 uppercase rounded-full" style="background-color: ${difficultyColors[p.difficulty]}20; color: ${difficultyColors[p.difficulty]}">
+                                ${p.difficulty}
+                            </span>
+                             <span class="text-xs font-medium text-slate-500">${p.psNumber}</span>
+                        </div>
+                    </div>
+                    <div class="mt-3 pt-3 border-t border-slate-200">
+                        <p class="text-sm"><span class="font-semibold">Category:</span> ${p.topCategory}</p>
+                        <p class="text-sm"><span class="font-semibold">Theme:</span> ${p.theme}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderCharts(data) {
+            renderCategoryChart(data);
+            renderDifficultyChart(data);
+        }
+
+        function renderCategoryChart(data) {
+            const ctx = document.getElementById('categoryChart').getContext('2d');
+            const categoryCounts = data.reduce((acc, p) => {
+                acc[p.topCategory] = (acc[p.topCategory] || 0) + 1;
+                return acc;
+            }, {});
+
+            const sortedCategories = Object.entries(categoryCounts).sort(([,a],[,b]) => b-a);
+            const labels = sortedCategories.map(item => item[0]);
+            const counts = sortedCategories.map(item => item[1]);
+
+            if (categoryChart) {
+                categoryChart.destroy();
+            }
+            categoryChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Number of Problems',
+                        data: counts,
+                        backgroundColor: topCategoryColors,
+                        borderRadius: 4,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: 'y',
+                    scales: {
+                        x: { beginAtZero: true, ticks: { precision: 0 } },
+                        y: {
+                           ticks: {
+                                autoSkip: false,
+                                callback: function(value) {
+                                    const label = this.getLabelForValue(value);
+                                    return label.length > 30 ? label.substring(0, 30) + '...' : label;
+                                }
+                            }
+                        }
+                    },
+                    plugins: { legend: { display: false } },
+                    animation: { duration: 800, easing: 'easeInOutQuart' }
+                }
+            });
+        }
+
+        function renderDifficultyChart(data) {
+            const ctx = document.getElementById('difficultyChart').getContext('2d');
+            const difficultyCounts = {
+                'Easy': data.filter(p => p.difficulty === 'Easy').length,
+                'Medium': data.filter(p => p.difficulty === 'Medium').length,
+                'Hard': data.filter(p => p.difficulty === 'Hard').length
+            };
+
+            if (difficultyChart) {
+                difficultyChart.destroy();
+            }
+            difficultyChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(difficultyCounts),
+                    datasets: [{
+                        data: Object.values(difficultyCounts),
+                        backgroundColor: Object.values(difficultyColors),
+                        hoverOffset: 8,
+                        borderWidth: 0,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '60%',
+                    plugins: { legend: { position: 'bottom' } },
+                    animation: { duration: 800, easing: 'easeInOutQuart' }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
